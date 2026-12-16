@@ -1,13 +1,249 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="da">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-    <script src="js/script.js" defer></script>
-    <link rel="stylesheet" href="css/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EzMoney</title>
+  <meta name="description" content="Hold styr på din økonomi: faktiske og planlagte indtægter og udgifter.">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/utils.js" defer></script>
+  <script src="js/BudgetStorage.js" defer></script>
+  <script src="js/BudgetManager.js" defer></script>
+  <script src="js/BarChart.js" defer></script>
+  <script src="js/App.js" defer></script>
+  <script src="js/script.js" defer></script>
 </head>
 <body>
-    
+  <a class="skip-link" href="#main">Spring til indhold</a>
+
+  <header class="app-header">
+    <div class="app-header-inner">
+      <h1 class="logo">Ez<span>Money</span></h1>
+      <nav class="tabs" role="tablist" aria-label="Hovedmenu">
+        <button class="tab" type="button" role="tab" id="tab-overview" data-view="overview" aria-controls="view-overview" aria-selected="true">Oversigt</button>
+        <button class="tab" type="button" role="tab" id="tab-entries" data-view="entries" aria-controls="view-entries" aria-selected="false">Poster</button>
+        <button class="tab" type="button" role="tab" id="tab-recurring" data-view="recurring" aria-controls="view-recurring" aria-selected="false">Faste poster</button>
+        <button class="tab" type="button" role="tab" id="tab-categories" data-view="categories" aria-controls="view-categories" aria-selected="false">Kategorier</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="month-bar" id="month-bar">
+      <button class="icon-btn" id="prev-month" type="button" aria-label="Forrige måned">&#8249;</button>
+      <h2 class="month-label" id="month-label" aria-live="polite">&nbsp;</h2>
+      <button class="icon-btn" id="next-month" type="button" aria-label="Næste måned">&#8250;</button>
+      <button class="btn btn-secondary btn-sm" id="today-month" type="button">I dag</button>
+    </div>
+
+    <section class="view" id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
+      <div class="alert" id="overview-alert" role="status"></div>
+
+      <div class="kpis">
+        <article class="card kpi">
+          <p class="kpi-label">Indtægter</p>
+          <p class="kpi-value amount-income" id="kpi-income">0 kr.</p>
+        </article>
+        <article class="card kpi">
+          <p class="kpi-label">Udgifter</p>
+          <p class="kpi-value amount-expense" id="kpi-expense">0 kr.</p>
+        </article>
+        <article class="card kpi">
+          <p class="kpi-label">Til rådighed</p>
+          <p class="kpi-value" id="kpi-balance">0 kr.</p>
+          <p class="kpi-sub" id="kpi-ratio"></p>
+        </article>
+      </div>
+
+      <article class="card chart-card">
+        <h3 class="card-title">Indtægter og udgifter pr. måned</h3>
+        <ul class="legend">
+          <li><span class="legend-swatch legend-income"></span>Indtægter</li>
+          <li><span class="legend-swatch legend-expense"></span>Udgifter</li>
+          <li><span class="legend-swatch legend-planned"></span>Lysere søjler = fremtidige måneder (planlagt)</li>
+        </ul>
+        <div class="chart-container" id="month-chart"></div>
+        <p class="chart-caption" id="month-chart-caption"></p>
+      </article>
+
+      <div class="split">
+        <article class="card">
+          <h3 class="card-title">Udgifter fordelt på kategorier</h3>
+          <div id="category-chart"></div>
+        </article>
+        <article class="card">
+          <h3 class="card-title">Advarsler de næste 12 måneder</h3>
+          <div id="upcoming"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view split" id="view-entries" role="tabpanel" aria-labelledby="tab-entries" hidden>
+      <article class="card">
+        <h3 class="card-title" id="entry-form-title">Ny post</h3>
+        <form id="entry-form" novalidate>
+          <fieldset class="segmented-field">
+            <legend class="visually-hidden">Type</legend>
+            <div class="segmented">
+              <input type="radio" id="entry-type-expense" name="type" value="expense" checked>
+              <label for="entry-type-expense">Udgift</label>
+              <input type="radio" id="entry-type-income" name="type" value="income">
+              <label for="entry-type-income">Indtægt</label>
+            </div>
+            <p class="field-error" data-error-for="type"></p>
+          </fieldset>
+
+          <div class="field">
+            <label for="entry-amount">Beløb (kr.)</label>
+            <input id="entry-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="fx 312,50" aria-describedby="entry-amount-error">
+            <p class="field-error" id="entry-amount-error" data-error-for="amount"></p>
+          </div>
+
+          <div class="field">
+            <label for="entry-date">Dato</label>
+            <input id="entry-date" name="date" type="date" aria-describedby="entry-date-hint entry-date-error">
+            <p class="hint" id="entry-date-hint">Vælger du en dato i fremtiden, gemmes posten som planlagt.</p>
+            <p class="field-error" id="entry-date-error" data-error-for="date"></p>
+          </div>
+
+          <div class="field">
+            <label for="entry-category">Kategori</label>
+            <select id="entry-category" name="categoryId" aria-describedby="entry-category-error"></select>
+            <p class="field-error" id="entry-category-error" data-error-for="categoryId"></p>
+          </div>
+
+          <div class="field">
+            <label for="entry-note">Note <span class="optional">(valgfri)</span></label>
+            <input id="entry-note" name="note" maxlength="100" autocomplete="off" placeholder="fx Indkøb i Netto">
+            <p class="field-error" data-error-for="note"></p>
+          </div>
+
+          <div class="alert" id="entry-preview" hidden></div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary btn-block" id="entry-submit" type="submit">Gem post</button>
+            <button class="btn btn-secondary btn-block" id="entry-cancel" type="button" hidden>Annuller</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="card">
+        <h3 class="card-title" id="entry-list-title">Poster</h3>
+        <p class="card-intro">Tryk på en post for at rette den.</p>
+        <div id="entry-list"></div>
+      </article>
+    </section>
+
+    <section class="view split" id="view-recurring" role="tabpanel" aria-labelledby="tab-recurring" hidden>
+      <article class="card">
+        <h3 class="card-title">Ny fast post</h3>
+        <p class="card-intro">Faste poster gentages hver måned på samme dato, fx SU, løn, husleje og abonnementer.</p>
+        <form id="recurring-form" novalidate>
+          <fieldset class="segmented-field">
+            <legend class="visually-hidden">Type</legend>
+            <div class="segmented">
+              <input type="radio" id="recurring-type-expense" name="type" value="expense" checked>
+              <label for="recurring-type-expense">Udgift</label>
+              <input type="radio" id="recurring-type-income" name="type" value="income">
+              <label for="recurring-type-income">Indtægt</label>
+            </div>
+            <p class="field-error" data-error-for="type"></p>
+          </fieldset>
+
+          <div class="field">
+            <label for="recurring-note">Navn</label>
+            <input id="recurring-note" name="note" maxlength="100" autocomplete="off" placeholder="fx Husleje">
+            <p class="field-error" data-error-for="note"></p>
+          </div>
+
+          <div class="field">
+            <label for="recurring-amount">Beløb pr. måned (kr.)</label>
+            <input id="recurring-amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="fx 4.200">
+            <p class="field-error" data-error-for="amount"></p>
+          </div>
+
+          <div class="field">
+            <label for="recurring-category">Kategori</label>
+            <select id="recurring-category" name="categoryId"></select>
+            <p class="field-error" data-error-for="categoryId"></p>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="recurring-start">Første gang</label>
+              <input id="recurring-start" name="startDate" type="date" aria-describedby="recurring-start-hint">
+              <p class="hint" id="recurring-start-hint">Posten kommer på denne dag hver måned.</p>
+              <p class="field-error" data-error-for="startDate"></p>
+            </div>
+            <div class="field">
+              <label for="recurring-end">Sidste gang <span class="optional">(valgfri)</span></label>
+              <input id="recurring-end" name="endDate" type="date">
+              <p class="field-error" data-error-for="endDate"></p>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-block" type="submit">Gem fast post</button>
+        </form>
+      </article>
+
+      <article class="card">
+        <h3 class="card-title">Dine faste poster</h3>
+        <div id="recurring-list"></div>
+      </article>
+    </section>
+
+    <section class="view split" id="view-categories" role="tabpanel" aria-labelledby="tab-categories" hidden>
+      <div class="stack">
+        <article class="card">
+          <h3 class="card-title">Ny kategori</h3>
+          <form id="category-form" novalidate>
+            <fieldset class="segmented-field">
+              <legend class="visually-hidden">Type</legend>
+              <div class="segmented">
+                <input type="radio" id="category-type-expense" name="type" value="expense" checked>
+                <label for="category-type-expense">Udgift</label>
+                <input type="radio" id="category-type-income" name="type" value="income">
+                <label for="category-type-income">Indtægt</label>
+              </div>
+              <p class="field-error" data-error-for="type"></p>
+            </fieldset>
+
+            <div class="field-row field-row-color">
+              <div class="field">
+                <label for="category-name">Navn</label>
+                <input id="category-name" name="name" maxlength="30" autocomplete="off" placeholder="fx Gaming">
+                <p class="field-error" data-error-for="name"></p>
+              </div>
+              <div class="field">
+                <label for="category-color">Farve</label>
+                <input id="category-color" name="color" type="color" value="#4263eb">
+                <p class="field-error" data-error-for="color"></p>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-block" type="submit">Opret kategori</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h3 class="card-title">Data</h3>
+          <p class="card-intro">Data gemmes kun i denne browser.</p>
+          <div class="button-row">
+            <button class="btn btn-secondary" id="demo-button" type="button">Indlæs eksempeldata</button>
+            <button class="btn btn-danger" id="reset-button" type="button">Slet alle data</button>
+          </div>
+        </article>
+      </div>
+
+      <article class="card" id="category-lists">
+        <h3 class="card-title">Indtægtskategorier</h3>
+        <div id="income-category-list"></div>
+        <h3 class="card-title card-title-spaced">Udgiftskategorier</h3>
+        <div id="expense-category-list"></div>
+      </article>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
